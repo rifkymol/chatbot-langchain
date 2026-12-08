@@ -56,6 +56,7 @@ def detect_intent(question: str, mode: str | None = "auto"):
         "action_plan",
         "checklist",
         "priority",
+        "customer_service",
     }
 
     if mode and mode != "auto" and mode in allowed_modes:
@@ -95,9 +96,52 @@ def detect_intent(question: str, mode: str | None = "auto"):
         "ringkas",
         "ringkasan",
         "summary",
+        "summarize",
         "isi utama",
         "dokumen ini tentang apa",
     ]
+
+    customer_service_keywords = [
+        "komplain",
+        "keluhan",
+        "kecewa",
+        "tidak puas",
+        "not satisfied",
+        "dissatisfied",
+        "refund",
+        "pengembalian dana",
+        "uang kembali",
+        "retur",
+        "return",
+        "barang rusak",
+        "produk rusak",
+        "broken",
+        "damaged",
+        "order",
+        "pesanan",
+        "invoice",
+        "tagihan",
+        "warranty",
+        "garansi",
+        "cancel",
+        "cancellation",
+        "batal",
+        "pembatalan",
+        "customer service",
+        "support",
+        "need help with my order",
+        "help with my order",
+        "help with refund",
+        "help with warranty",
+        "bantuan pesanan",
+        "bantuan refund",
+        "bantuan garansi",
+        "masalah",
+        "problem",
+    ]
+
+    if any(keyword in lowered_question for keyword in customer_service_keywords):
+        return "customer_service"
 
     if any(keyword in lowered_question for keyword in action_keywords):
         return "action_plan"
@@ -112,6 +156,45 @@ def detect_intent(question: str, mode: str | None = "auto"):
         return "summary"
 
     return "qa"
+
+
+def is_likely_indonesian(question: str):
+    lowered_question = question.lower()
+    indonesian_keywords = [
+        "apa",
+        "saya",
+        "aku",
+        "tidak",
+        "nggak",
+        "gak",
+        "belum",
+        "dokumen",
+        "tolong",
+        "bantu",
+        "pesanan",
+        "barang",
+        "refund",
+        "garansi",
+        "komplain",
+        "keluhan",
+    ]
+
+    return any(keyword in lowered_question for keyword in indonesian_keywords)
+
+
+def build_no_context_answer(question: str):
+    if is_likely_indonesian(question):
+        return (
+            "Maaf, saya belum menemukan informasi yang relevan di knowledge saat ini. "
+            "Saya tidak ingin mengarang jawaban di luar dokumen. "
+            "Boleh kirim detail tambahan atau cek kanal support resmi untuk konfirmasi?"
+        )
+
+    return (
+        "Sorry, I could not find relevant information in the current knowledge. "
+        "I do not want to invent an answer outside the documents. "
+        "Please share more details or check the official support channel to confirm."
+    )
 
 def detect_intent_node(state: ChatState):
     intent = detect_intent(
@@ -244,7 +327,7 @@ def retrieve_context_node(state: ChatState):
             "source": state.get("source"),
             "mode": mode,
             "intent": intent,
-            "answer": "Saya tidak menemukan informasi yang relevan di dokumen.",
+            "answer": build_no_context_answer(question),
             "sources": [],
         }
 

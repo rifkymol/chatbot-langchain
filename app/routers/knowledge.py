@@ -8,6 +8,7 @@ from app.services.chat_service import (
 from app.services.vector_service import (
     add_text_to_vector_store,
     add_pdf_to_vector_store,
+    add_image_to_vector_store,
     search_relevant_docs,
     list_knowledge_sources,
     delete_knowledge_by_source,
@@ -61,6 +62,25 @@ async def upload_pdf(
         raise HTTPException(
             status_code=500,
             detail=f"Failed to upload PDF: {str(error)}"
+        )
+
+@router.post("/upload-image")
+async def upload_image(
+    file: UploadFile = File(...),
+):
+    try:
+        return await add_image_to_vector_store(file=file)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to upload image: {str(error)}"
         )
     
 @router.get("/debug-search")

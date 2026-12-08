@@ -81,6 +81,36 @@ class ApiTest(unittest.TestCase):
             mode="auto",
         )
 
+    def test_chat_passes_customer_service_mode_to_graph(self):
+        graph_result = {
+            "answer": "Maaf atas kendalanya. Informasi refund ada di dokumen.",
+            "intent": "customer_service",
+            "sources": [],
+        }
+
+        with (
+            patch("app.routers.chat.save_message"),
+            patch("app.routers.chat.get_chat_history", return_value=[]),
+            patch("app.routers.chat.run_chatbot_graph", return_value=graph_result) as run_graph,
+        ):
+            response = self.client.post(
+                "/chat",
+                json={
+                    "session_id": "session-1",
+                    "message": "Saya mau komplain soal refund.",
+                    "mode": "customer_service",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), graph_result)
+        run_graph.assert_called_once_with(
+            question="Saya mau komplain soal refund.",
+            chat_history="",
+            source=None,
+            mode="customer_service",
+        )
+
     def test_chat_returns_400_for_invalid_graph_response(self):
         with (
             patch("app.routers.chat.save_message"),
@@ -165,6 +195,43 @@ class ApiTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["detail"], "Only PDF files are allowed")
+
+    def test_upload_image_returns_service_result(self):
+        service_result = {
+            "message": "Image uploaded successfully",
+            "type": "image",
+            "filename": "receipt.jpg",
+            "chunks": 1,
+        }
+
+        with patch(
+            "app.routers.knowledge.add_image_to_vector_store",
+            new=AsyncMock(return_value=service_result),
+        ) as add_image:
+            response = self.client.post(
+                "/knowledge/upload-image",
+                files={"file": ("receipt.jpg", b"fake image", "image/jpeg")},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), service_result)
+        add_image.assert_awaited_once()
+
+    def test_upload_image_returns_400_for_validation_error(self):
+        with patch(
+            "app.routers.knowledge.add_image_to_vector_store",
+            new=AsyncMock(side_effect=ValueError("Only JPG, PNG, and WEBP image files are allowed")),
+        ):
+            response = self.client.post(
+                "/knowledge/upload-image",
+                files={"file": ("notes.txt", b"not image", "text/plain")},
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["detail"],
+            "Only JPG, PNG, and WEBP image files are allowed",
+        )
 
     def test_debug_search_returns_documents(self):
         docs = [

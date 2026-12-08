@@ -2,7 +2,7 @@
 
 Full-stack RAG chatbot app with a FastAPI backend and a minimal Next.js frontend.
 
-The backend stores chat history, ingests text/PDF knowledge, searches relevant chunks with pgvector, and generates answers with OpenAI through LangChain/LangGraph. The frontend provides a simple chatbot UI with PDF upload, knowledge source selection, multi-source filtering, and knowledge deletion.
+The backend stores chat history, ingests text/PDF/image knowledge, searches relevant chunks with pgvector, and generates answers with OpenAI through LangChain/LangGraph. The frontend provides a simple chatbot UI with PDF/image upload, knowledge source selection, multi-source filtering, and knowledge deletion.
 
 ## Stack
 
@@ -74,6 +74,7 @@ Optional OpenAI model overrides:
 ```env
 OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_CHAT_MODEL=gpt-4.1-nano
+OPENAI_VISION_MODEL=gpt-4o-mini
 OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 ```
 
@@ -147,8 +148,8 @@ http://127.0.0.1:3000
 - Fixed-height chat panel with internal scroll for long conversations.
 - Custom mode dropdown.
 - Multi-source knowledge filtering.
-- PDF upload for adding knowledge.
-- Knowledge list with duplicate PDF names collapsed.
+- PDF and image upload for adding knowledge.
+- Knowledge list with duplicate source names collapsed.
 - Knowledge delete action.
 - Success/error status popup for upload and delete actions.
 
@@ -208,6 +209,20 @@ fallback_render_pages=false
 max_render_pages=3
 ```
 
+Upload image knowledge:
+
+```http
+POST /knowledge/upload-image
+```
+
+Supported image formats:
+
+```text
+JPG, PNG, WEBP
+```
+
+Uploaded images are analyzed with the configured vision model, stored as searchable knowledge, and can be selected as a source for follow-up chat questions about notes, receipts, invoices, forms, screenshots, or document photos.
+
 List knowledge sources:
 
 ```http
@@ -243,8 +258,10 @@ Supported mode values:
 - `action_plan`
 - `checklist`
 - `priority`
+- `customer_service`
 
 When `auto` is used, the backend detects the intent from the question.
+Support-style questions such as complaints, refunds, damaged orders, warranty, cancellation, or help requests can be routed to `customer_service`.
 
 ## Verification
 

@@ -76,6 +76,78 @@ def describe_pdf_image(
     return response.content
 
 
+def describe_standalone_image(
+    image_base64: str,
+    filename: str,
+) -> str:
+    messages = [
+        SystemMessage(
+            content=(
+                "You are a vision-capable document analysis assistant. "
+                "Analyze the uploaded standalone image as knowledge for a RAG chatbot. "
+                "The image may be a handwritten note, receipt, invoice, form, screenshot, label, table, or document photo. "
+                "Extract visible text carefully and describe useful facts the user may ask about later. "
+                "For receipts or invoices, identify merchant, date, line items, quantities, prices, subtotal, tax, discounts, total, payment method, and any conclusion you can support from the image. "
+                "For notes, identify tasks, decisions, dates, people, priorities, and a short conclusion. "
+                "Do not invent information that is not visible. "
+                "Return the analysis in this exact structure:\n\n"
+                "Image Type: <receipt / note / invoice / form / screenshot / table / document photo / unknown>\n"
+                "Detected Text: <important text visible in the image>\n"
+                "Key Facts: <facts extracted from the image>\n"
+                "Conclusion: <short conclusion based only on the visible image>\n"
+                "Possible User Questions: <questions this image can answer>\n"
+                "Keywords: <comma-separated keywords for retrieval>\n"
+            )
+        ),
+        HumanMessage(
+            content=[
+                {
+                    "type": "text",
+                    "text": f"Analyze this uploaded image file: {filename}.",
+                },
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:image/png;base64,{image_base64}"
+                    },
+                },
+            ]
+        ),
+    ]
+
+    response = vision_llm.invoke(messages)
+    return response.content
+
+
+def analyze_uploaded_image_to_document(
+    image_bytes: bytes,
+    filename: str,
+) -> Document:
+    image_base64 = image_bytes_to_base64_png(image_bytes)
+    description = describe_standalone_image(
+        image_base64=image_base64,
+        filename=filename,
+    )
+
+    if not description or not description.strip():
+        raise ValueError("Image analysis returned no content")
+
+    return Document(
+        page_content=(
+            f"Image analysis for uploaded image {filename}:\n"
+            f"{description.strip()}"
+        ),
+        metadata={
+            "title": filename,
+            "source": filename,
+            "source_type": "image",
+            "page": None,
+            "image_index": 1,
+            "chunk_index": 0,
+        },
+    )
+
+
 def extract_embedded_images_from_pdf(
     pdf_path: str,
     filename: str,

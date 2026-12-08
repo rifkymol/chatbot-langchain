@@ -21,7 +21,14 @@ import {
   Search,
 } from "lucide-react";
 
-type ChatMode = "auto" | "qa" | "summary" | "action_plan" | "checklist" | "priority";
+type ChatMode =
+  | "auto"
+  | "qa"
+  | "summary"
+  | "action_plan"
+  | "checklist"
+  | "priority"
+  | "customer_service";
 
 type SourceItem = {
   title?: string | null;
@@ -55,6 +62,7 @@ type StatusToast = {
 type UploadResponse = {
   filename?: string;
   chunks?: number;
+  total_chunks?: number;
   detail?: string;
 };
 
@@ -70,6 +78,7 @@ const chatModes: Array<{ value: ChatMode; label: string }> = [
   { value: "action_plan", label: "Action Plan" },
   { value: "checklist", label: "Checklist" },
   { value: "priority", label: "Priority" },
+  { value: "customer_service", label: "Customer Service" },
 ];
 
 const starterMessages: Message[] = [
@@ -415,9 +424,23 @@ export default function Home() {
     }
   }
 
-  async function handlePdfUpload(event: React.ChangeEvent<HTMLInputElement>) {
+  async function handleKnowledgeUpload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) {
+      return;
+    }
+
+    const isPdf =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    const isImage =
+      file.type.startsWith("image/") ||
+      /\.(jpe?g|png|webp)$/i.test(file.name);
+
+    if (!isPdf && !isImage) {
+      const nextError = "Only PDF, JPG, PNG, and WEBP files can be uploaded.";
+      setError(nextError);
+      showStatus(nextError, "error");
+      event.target.value = "";
       return;
     }
 
@@ -435,7 +458,10 @@ export default function Home() {
       const data = await new Promise<UploadResponse>((resolve, reject) => {
         const request = new XMLHttpRequest();
 
-        request.open("POST", `${API_BASE_URL}/knowledge/upload-pdf`);
+        request.open(
+          "POST",
+          `${API_BASE_URL}/knowledge/${isImage ? "upload-image" : "upload-pdf"}`,
+        );
 
         request.upload.onprogress = (progressEvent) => {
           if (!progressEvent.lengthComputable) {
@@ -475,17 +501,20 @@ export default function Home() {
             new Error(
               typeof parsedData?.detail === "string"
                 ? parsedData.detail
-                : "Unable to upload PDF.",
+                : "Unable to upload knowledge file.",
             ),
           );
         };
 
-        request.onerror = () => reject(new Error("Unable to upload PDF."));
+        request.onerror = () =>
+          reject(new Error("Unable to upload knowledge file."));
         request.send(formData);
       });
 
+      const chunksAdded = data.chunks ?? data.total_chunks ?? 0;
+
       setKnowledgeMessage(
-        `${data.filename ?? file.name} uploaded. ${data.chunks ?? 0} chunks added.`,
+        `${data.filename ?? file.name} uploaded. ${chunksAdded} chunks added.`,
       );
       showStatus(`${data.filename ?? file.name} uploaded successfully.`);
       await loadKnowledgeSources({
@@ -496,7 +525,7 @@ export default function Home() {
       const nextError =
         caughtError instanceof Error
           ? caughtError.message
-          : "Unable to upload PDF.";
+          : "Unable to upload knowledge file.";
 
       setError(nextError);
       showStatus(nextError, "error");
@@ -641,8 +670,8 @@ export default function Home() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="application/pdf,.pdf"
-                  onChange={handlePdfUpload}
+                  accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                  onChange={handleKnowledgeUpload}
                   className="hidden"
                 />
                 <button
@@ -656,7 +685,7 @@ export default function Home() {
                     ? uploadStage === "processing"
                       ? "Processing"
                       : `${uploadProgress}%`
-                    : "Upload PDF"}
+                    : "Upload File"}
                 </button>
                 <button
                   type="button"
@@ -717,7 +746,7 @@ export default function Home() {
                       <p className="text-xs text-[var(--muted)]">
                         {uploadStage === "processing"
                           ? "Processing knowledge in the API"
-                          : "Uploading PDF knowledge"}
+                          : "Uploading knowledge file"}
                       </p>
                     </div>
                     <span className="text-sm font-semibold text-[var(--accent)]">

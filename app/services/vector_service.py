@@ -14,6 +14,7 @@ from sqlalchemy import text, bindparam
 from app.services.vision_service import (
     extract_embedded_images_from_pdf,
     analyze_rendered_pages_to_documents,
+    analyze_uploaded_image_to_document,
 )
 
 from app.config import (
@@ -64,6 +65,51 @@ def add_text_to_vector_store(title: str, content: str):
         "message": "Knowledge added successfully",
         "type": "text",
         "chunks": len(docs)
+    }
+
+async def add_image_to_vector_store(file: UploadFile):
+    allowed_content_types = {
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+    }
+    allowed_extensions = (".jpg", ".jpeg", ".png", ".webp")
+    filename = file.filename or "uploaded-image"
+    content_type = (file.content_type or "").lower()
+
+    if (
+        content_type not in allowed_content_types
+        and not filename.lower().endswith(allowed_extensions)
+    ):
+        raise ValueError("Only JPG, PNG, and WEBP image files are allowed")
+
+    image_bytes = await file.read()
+
+    if not image_bytes:
+        raise ValueError("Uploaded image is empty")
+
+    image_document = analyze_uploaded_image_to_document(
+        image_bytes=image_bytes,
+        filename=filename,
+    )
+
+    docs = split_documents([image_document])
+
+    for index, chunk in enumerate(docs):
+        chunk.metadata["title"] = filename
+        chunk.metadata["source"] = filename
+        chunk.metadata["source_type"] = "image"
+        chunk.metadata["image_index"] = 1
+        chunk.metadata["chunk_index"] = index
+
+    vector_store = get_vector_store()
+    vector_store.add_documents(docs)
+
+    return {
+        "message": "Image uploaded successfully",
+        "type": "image",
+        "filename": filename,
+        "chunks": len(docs),
     }
 
 async def add_pdf_to_vector_store(
@@ -252,7 +298,7 @@ def get_visual_documents_by_source(
             query,
             {
                 "sources": sources,
-                "source_types": ["pdf_image", "pdf_page_image"],
+                "source_types": ["pdf_image", "pdf_page_image", "image"],
                 "limit": limit,
             }
         )
